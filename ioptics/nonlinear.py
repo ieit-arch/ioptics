@@ -37,7 +37,7 @@ class SPMActivation(torch.nn.Module):
         self.register_buffer("gain", torch.tensor(gain, dtype=torch.float32))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        gain = self.gain.to(device=x.device, dtype=x.real.dtype)
+        gain = self.gain if (self.gain.device == x.device and self.gain.dtype == x.real.dtype) else self.gain.to(device=x.device, dtype=x.real.dtype)
         return x * torch.exp(-1j * gain * torch.abs(x)**2)
 
 
@@ -45,17 +45,21 @@ class ElectroOpticActivation(torch.nn.Module):
     """
     Electro-optic activation function with intensity modulation.
     Formula: f(z) = i * sqrt(1 - alpha) * exp(-i/2 * (g*|z|^2 + phi_b)) * cos(1/2 * (g*|z|^2 + phi_b)) * z
+
+    In integrated photonics, input |z|^2 represents optical power in waveguides:
+        g = pi * alpha * R * responsivity / V_pi
+        phi_b = pi * V_bias / V_pi  (default V_bias = V_pi / 2, quadrature bias)
     """
 
     def __init__(
         self,
         alpha: float = 0.1,
         responsivity: float = 0.8,
-        area: float = 1.0,
+        area: Optional[float] = None,
         V_pi: float = 10.0,
-        V_bias: float = 10.0,
+        V_bias: float = 5.0,
         R: float = 1e3,
-        impedance: float = 120 * math.pi,
+        impedance: Optional[float] = None,
         g: Optional[float] = None,
         phi_b: Optional[float] = None,
     ):
@@ -70,9 +74,16 @@ class ElectroOpticActivation(torch.nn.Module):
             g_val = g
             phi_b_val = phi_b
         else:
-            if V_pi / impedance <= 0:
-                raise ValueError(f"V_pi/impedance must be positive, got {V_pi/impedance}")
-            g_val = math.pi * alpha * R * responsivity * area * 1e-12 / 2 / V_pi / impedance
+            if V_pi <= 0 or (impedance is not None and impedance <= 0):
+                raise ValueError("V_pi/impedance must be positive")
+
+            if area is not None and impedance is not None:
+                # Legacy free-space electric field formula: converts field V/m to power via vacuum impedance
+                g_val = math.pi * alpha * R * responsivity * area * 1e-12 / 2 / V_pi / impedance
+            else:
+                # Standard integrated waveguide optical power model: |x|^2 represents optical power
+                g_val = math.pi * alpha * R * responsivity / V_pi
+
             phi_b_val = math.pi * V_bias / V_pi
 
         self.register_buffer("alpha", torch.tensor(alpha, dtype=torch.float32))
@@ -82,9 +93,10 @@ class ElectroOpticActivation(torch.nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         dtype = x.real.dtype
         device = x.device
-        alpha = self.alpha.to(device=device, dtype=dtype)
-        g = self.g.to(device=device, dtype=dtype)
-        phi_b = self.phi_b.to(device=device, dtype=dtype)
+        need_cast = self.alpha.device != device or self.alpha.dtype != dtype
+        alpha = self.alpha.to(device=device, dtype=dtype) if need_cast else self.alpha
+        g = self.g.to(device=device, dtype=dtype) if need_cast else self.g
+        phi_b = self.phi_b.to(device=device, dtype=dtype) if need_cast else self.phi_b
 
         abs_sq = torch.abs(x)**2
         arg = 0.5 * (g * abs_sq + phi_b)
@@ -122,32 +134,25 @@ class SigmoidLikeActivation(torch.nn.Module):
         self.register_buffer("noise_mean", torch.tensor(noise_mean, dtype=torch.float32))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Power domain processing: P = |x|^2
         p = torch.abs(x)**2
 
         dtype = p.dtype
         device = p.device
+        need_cast = self.midpoint.device != device or self.midpoint.dtype != dtype
 
-        midpoint = self.midpoint.to(device=device, dtype=dtype)
-        steepness = self.steepness.to(device=device, dtype=dtype)
+        midpoint = self.midpoint.to(device=device, dtype=dtype) if need_cast else self.midpoint
+        steepness = self.steepness.to(device=device, dtype=dtype) if need_cast else self.steepness
 
-        # Base sigmoid response in power domain
         p_act = torch.sigmoid(steepness * (p - midpoint))
 
-        # Additive Gaussian noise in power domain
-        noise_std = self.noise_std.to(device=device, dtype=dtype)
-        noise_mean = self.noise_mean.to(device=device, dtype=dtype)
+        noise_std = self.noise_std.to(device=device, dtype=dtype) if need_cast else self.noise_std
+        noise_mean = self.noise_mean.to(device=device, dtype=dtype) if need_cast else self.noise_mean
 
-        if noise_std > 0:
+        if self.noise_std > 0:
             p_act = p_act + torch.randn_like(p_act) * noise_std + noise_mean
 
-        # Clamp noisy power to be non-negative
         p_noisy = torch.clamp(p_act, min=0.0)
-
-        # Scale amplitude to get output field: E_out = x * sqrt(P_noisy / (P + eps))
-        # Use a small epsilon to avoid division by zero
-        eps = torch.tensor(1e-12, device=device, dtype=dtype)
-        scale = torch.sqrt(p_noisy / (p + eps))
+        scale = torch.sqrt(p_noisy / (p + 1e-12))
 
         return x * scale
 
@@ -173,11 +178,10 @@ class TanhLikeActivation(torch.nn.Module):
         dtype = p.dtype
         device = p.device
 
-        gain = self.gain.to(device=device, dtype=dtype)
+        gain = self.gain if (self.gain.device == device and self.gain.dtype == dtype) else self.gain.to(device=device, dtype=dtype)
         p_out = torch.tanh(gain * p)
 
-        eps = torch.tensor(1e-12, device=device, dtype=dtype)
-        scale = torch.sqrt(p_out / (p + eps))
+        scale = torch.sqrt(p_out / (p + 1e-12))
         return x * scale
 
 
