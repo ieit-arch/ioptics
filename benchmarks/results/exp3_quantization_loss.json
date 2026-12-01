@@ -1,0 +1,470 @@
+{
+  "adc_quantization_auto_gain_off": {
+    "adc_3bit": {
+      "bits": 3,
+      "auto_gain": false,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 33.33,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 50.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 60.0,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 46.67,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_4bit": {
+      "bits": 4,
+      "auto_gain": false,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 56.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 70.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 63.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 56.67,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_5bit": {
+      "bits": 5,
+      "auto_gain": false,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 56.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 86.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 73.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 76.67,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_6bit": {
+      "bits": 6,
+      "auto_gain": false,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 70.0,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 100.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 73.33,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_8bit": {
+      "bits": 8,
+      "auto_gain": false,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 80.0,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 93.33,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 90.0,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 83.33,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_10bit": {
+      "bits": 10,
+      "auto_gain": false,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 93.33,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 83.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 86.67,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_12bit": {
+      "bits": 12,
+      "auto_gain": false,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 76.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 86.67,
+          "passes": 1600
+        }
+      }
+    }
+  },
+  "adc_quantization_auto_gain_on": {
+    "adc_3bit": {
+      "bits": 3,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 70.0,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 90.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 90.0,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_4bit": {
+      "bits": 4,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 86.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 90.0,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 80.0,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_5bit": {
+      "bits": 5,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 96.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 86.67,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_6bit": {
+      "bits": 6,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 93.33,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 90.0,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 90.0,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_8bit": {
+      "bits": 8,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 86.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 86.67,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 83.33,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_10bit": {
+      "bits": 10,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 90.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 86.67,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 83.33,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_12bit": {
+      "bits": 12,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 90.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 76.67,
+          "passes": 1600
+        }
+      }
+    }
+  },
+  "adc_quantization_sweep": {
+    "adc_3bit": {
+      "bits": 3,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 70.0,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 90.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 90.0,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_4bit": {
+      "bits": 4,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 86.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 90.0,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 80.0,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_5bit": {
+      "bits": 5,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 96.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 86.67,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_6bit": {
+      "bits": 6,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 93.33,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 90.0,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 90.0,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_8bit": {
+      "bits": 8,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 86.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 86.67,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 83.33,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_10bit": {
+      "bits": 10,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 90.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 86.67,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 83.33,
+          "passes": 1600
+        }
+      }
+    },
+    "adc_12bit": {
+      "bits": 12,
+      "auto_gain": true,
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "passes": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 90.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 76.67,
+          "passes": 1600
+        }
+      }
+    }
+  }
+}

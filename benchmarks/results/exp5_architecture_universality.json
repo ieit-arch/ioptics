@@ -1,0 +1,192 @@
+{
+  "gradient_universality": {
+    "methods_comparison": {
+      "in_situ_adjoint": {
+        "clements": 1.0,
+        "fc_array": 1.0
+      },
+      "async_hybrid": {
+        "clements": 1.0,
+        "fc_array": 0.9318
+      },
+      "spsa_nominal_005": {
+        "clements": 0.5397,
+        "fc_array": 0.4135
+      },
+      "spsa_large_030": {
+        "clements": 0.064,
+        "fc_array": 0.3452
+      },
+      "param_shift_1layer": {
+        "clements": 0.9792,
+        "fc_array": 0.9771
+      },
+      "param_shift_2layer": {
+        "clements": 0.4221,
+        "fc_array": 0.6109
+      }
+    },
+    "spsa_step_sweep": {
+      "step_0.01": {
+        "step_size": 0.01,
+        "clements_cos_sim": 0.5459,
+        "fcarray_cos_sim": 0.415
+      },
+      "step_0.05": {
+        "step_size": 0.05,
+        "clements_cos_sim": 0.5397,
+        "fcarray_cos_sim": 0.4135
+      },
+      "step_0.15": {
+        "step_size": 0.15,
+        "clements_cos_sim": 0.4576,
+        "fcarray_cos_sim": 0.3709
+      },
+      "step_0.3": {
+        "step_size": 0.3,
+        "clements_cos_sim": 0.064,
+        "fcarray_cos_sim": 0.3452
+      }
+    }
+  },
+  "convergence_comparison": {
+    "iris": {
+      "clements": {
+        "in_situ_adjoint": {
+          "test_accuracy": 90.0,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 76.67,
+          "passes": 1600
+        }
+      },
+      "fc_array": {
+        "in_situ_adjoint": {
+          "test_accuracy": 86.67,
+          "passes": 400
+        },
+        "async_hybrid": {
+          "test_accuracy": 90.0,
+          "passes": 200
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 73.33,
+          "passes": 1600
+        }
+      }
+    },
+    "digits8": {
+      "clements": {
+        "in_situ_adjoint": {
+          "test_accuracy": 72.92,
+          "passes": 900
+        },
+        "async_hybrid": {
+          "test_accuracy": 72.22,
+          "passes": 450
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 59.72,
+          "passes": 3600
+        }
+      },
+      "fc_array": {
+        "in_situ_adjoint": {
+          "test_accuracy": 73.61,
+          "passes": 900
+        },
+        "async_hybrid": {
+          "test_accuracy": 71.53,
+          "passes": 450
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 55.56,
+          "passes": 3600
+        }
+      }
+    }
+  },
+  "topology_noise_tradeoff": {
+    "fabrication_phase_noise_scan": {
+      "sigma_0.0": {
+        "sigma_fab": 0.0,
+        "clements_transfer_acc": 86.67,
+        "fcarray_transfer_acc": 86.67,
+        "clements_insitu_acc": 83.33,
+        "fcarray_insitu_acc": 90.0
+      },
+      "sigma_0.05": {
+        "sigma_fab": 0.05,
+        "clements_transfer_acc": 90.0,
+        "fcarray_transfer_acc": 83.33,
+        "clements_insitu_acc": 96.67,
+        "fcarray_insitu_acc": 96.67
+      },
+      "sigma_0.1": {
+        "sigma_fab": 0.1,
+        "clements_transfer_acc": 86.67,
+        "fcarray_transfer_acc": 63.33,
+        "clements_insitu_acc": 100.0,
+        "fcarray_insitu_acc": 90.0
+      },
+      "sigma_0.2": {
+        "sigma_fab": 0.2,
+        "clements_transfer_acc": 50.0,
+        "fcarray_transfer_acc": 36.67,
+        "clements_insitu_acc": 93.33,
+        "fcarray_insitu_acc": 90.0
+      },
+      "sigma_0.3": {
+        "sigma_fab": 0.3,
+        "clements_transfer_acc": 53.33,
+        "fcarray_transfer_acc": 56.67,
+        "clements_insitu_acc": 83.33,
+        "fcarray_insitu_acc": 86.67
+      },
+      "sigma_0.45": {
+        "sigma_fab": 0.45,
+        "clements_transfer_acc": 0.0,
+        "fcarray_transfer_acc": 53.33,
+        "clements_insitu_acc": 80.0,
+        "fcarray_insitu_acc": 80.0
+      }
+    },
+    "optical_power_scan": {
+      "power_0.001mW": {
+        "p_in_mw": 0.001,
+        "clements_acc": 36.5,
+        "fcarray_acc": 36.67
+      },
+      "power_0.004mW": {
+        "p_in_mw": 0.004,
+        "clements_acc": 40.33,
+        "fcarray_acc": 41.17
+      },
+      "power_0.015mW": {
+        "p_in_mw": 0.015,
+        "clements_acc": 59.33,
+        "fcarray_acc": 56.83
+      },
+      "power_0.06mW": {
+        "p_in_mw": 0.06,
+        "clements_acc": 83.67,
+        "fcarray_acc": 74.5
+      },
+      "power_0.3mW": {
+        "p_in_mw": 0.3,
+        "clements_acc": 86.0,
+        "fcarray_acc": 83.67
+      },
+      "power_5.0mW": {
+        "p_in_mw": 5.0,
+        "clements_acc": 86.67,
+        "fcarray_acc": 85.67
+      }
+    }
+  }
+}

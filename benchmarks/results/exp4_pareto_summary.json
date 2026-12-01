@@ -1,0 +1,275 @@
+{
+  "heatmap_adc_step": {
+    "bits_4": {
+      "step_0.003": {
+        "bits": 4,
+        "step_size": 0.003,
+        "test_accuracy": 63.33
+      },
+      "step_0.01": {
+        "bits": 4,
+        "step_size": 0.01,
+        "test_accuracy": 60.0
+      },
+      "step_0.03": {
+        "bits": 4,
+        "step_size": 0.03,
+        "test_accuracy": 60.0
+      },
+      "step_0.06": {
+        "bits": 4,
+        "step_size": 0.06,
+        "test_accuracy": 60.0
+      },
+      "step_0.1": {
+        "bits": 4,
+        "step_size": 0.1,
+        "test_accuracy": 60.0
+      },
+      "step_0.14": {
+        "bits": 4,
+        "step_size": 0.14,
+        "test_accuracy": 60.0
+      },
+      "step_0.2": {
+        "bits": 4,
+        "step_size": 0.2,
+        "test_accuracy": 46.67
+      }
+    },
+    "bits_6": {
+      "step_0.003": {
+        "bits": 6,
+        "step_size": 0.003,
+        "test_accuracy": 76.67
+      },
+      "step_0.01": {
+        "bits": 6,
+        "step_size": 0.01,
+        "test_accuracy": 83.33
+      },
+      "step_0.03": {
+        "bits": 6,
+        "step_size": 0.03,
+        "test_accuracy": 76.67
+      },
+      "step_0.06": {
+        "bits": 6,
+        "step_size": 0.06,
+        "test_accuracy": 93.33
+      },
+      "step_0.1": {
+        "bits": 6,
+        "step_size": 0.1,
+        "test_accuracy": 90.0
+      },
+      "step_0.14": {
+        "bits": 6,
+        "step_size": 0.14,
+        "test_accuracy": 90.0
+      },
+      "step_0.2": {
+        "bits": 6,
+        "step_size": 0.2,
+        "test_accuracy": 86.67
+      }
+    },
+    "bits_8": {
+      "step_0.003": {
+        "bits": 8,
+        "step_size": 0.003,
+        "test_accuracy": 63.33
+      },
+      "step_0.01": {
+        "bits": 8,
+        "step_size": 0.01,
+        "test_accuracy": 80.0
+      },
+      "step_0.03": {
+        "bits": 8,
+        "step_size": 0.03,
+        "test_accuracy": 90.0
+      },
+      "step_0.06": {
+        "bits": 8,
+        "step_size": 0.06,
+        "test_accuracy": 93.33
+      },
+      "step_0.1": {
+        "bits": 8,
+        "step_size": 0.1,
+        "test_accuracy": 93.33
+      },
+      "step_0.14": {
+        "bits": 8,
+        "step_size": 0.14,
+        "test_accuracy": 86.67
+      },
+      "step_0.2": {
+        "bits": 8,
+        "step_size": 0.2,
+        "test_accuracy": 83.33
+      }
+    },
+    "bits_10": {
+      "step_0.003": {
+        "bits": 10,
+        "step_size": 0.003,
+        "test_accuracy": 83.33
+      },
+      "step_0.01": {
+        "bits": 10,
+        "step_size": 0.01,
+        "test_accuracy": 90.0
+      },
+      "step_0.03": {
+        "bits": 10,
+        "step_size": 0.03,
+        "test_accuracy": 93.33
+      },
+      "step_0.06": {
+        "bits": 10,
+        "step_size": 0.06,
+        "test_accuracy": 93.33
+      },
+      "step_0.1": {
+        "bits": 10,
+        "step_size": 0.1,
+        "test_accuracy": 96.67
+      },
+      "step_0.14": {
+        "bits": 10,
+        "step_size": 0.14,
+        "test_accuracy": 90.0
+      },
+      "step_0.2": {
+        "bits": 10,
+        "step_size": 0.2,
+        "test_accuracy": 76.67
+      }
+    },
+    "bits_12": {
+      "step_0.003": {
+        "bits": 12,
+        "step_size": 0.003,
+        "test_accuracy": 90.0
+      },
+      "step_0.01": {
+        "bits": 12,
+        "step_size": 0.01,
+        "test_accuracy": 86.67
+      },
+      "step_0.03": {
+        "bits": 12,
+        "step_size": 0.03,
+        "test_accuracy": 90.0
+      },
+      "step_0.06": {
+        "bits": 12,
+        "step_size": 0.06,
+        "test_accuracy": 93.33
+      },
+      "step_0.1": {
+        "bits": 12,
+        "step_size": 0.1,
+        "test_accuracy": 93.33
+      },
+      "step_0.14": {
+        "bits": 12,
+        "step_size": 0.14,
+        "test_accuracy": 86.67
+      },
+      "step_0.2": {
+        "bits": 12,
+        "step_size": 0.2,
+        "test_accuracy": 86.67
+      }
+    }
+  },
+  "pareto_summary": {
+    "IDEAL": {
+      "profile": "IDEAL",
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 86.67,
+          "optical_passes_per_step": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 90.0,
+          "optical_passes_per_step": 2
+        },
+        "async_hybrid": {
+          "test_accuracy": 93.33,
+          "optical_passes_per_step": 1
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 73.33,
+          "optical_passes_per_step": 4
+        }
+      }
+    },
+    "LAB": {
+      "profile": "LAB",
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 63.33,
+          "optical_passes_per_step": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 86.67,
+          "optical_passes_per_step": 2
+        },
+        "async_hybrid": {
+          "test_accuracy": 80.0,
+          "optical_passes_per_step": 1
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 86.67,
+          "optical_passes_per_step": 4
+        }
+      }
+    },
+    "HARDWARE_LIKE": {
+      "profile": "HARDWARE_LIKE",
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 65.0,
+          "optical_passes_per_step": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 53.33,
+          "optical_passes_per_step": 2
+        },
+        "async_hybrid": {
+          "test_accuracy": 40.0,
+          "optical_passes_per_step": 1
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 56.67,
+          "optical_passes_per_step": 4
+        }
+      }
+    },
+    "HIGH_MISMATCH": {
+      "profile": "HIGH_MISMATCH",
+      "methods": {
+        "in_silico_transfer": {
+          "test_accuracy": 66.67,
+          "optical_passes_per_step": 0
+        },
+        "in_situ_adjoint": {
+          "test_accuracy": 93.33,
+          "optical_passes_per_step": 2
+        },
+        "async_hybrid": {
+          "test_accuracy": 36.67,
+          "optical_passes_per_step": 1
+        },
+        "physical_bernoulli": {
+          "test_accuracy": 96.67,
+          "optical_passes_per_step": 16
+        }
+      }
+    }
+  }
+}
