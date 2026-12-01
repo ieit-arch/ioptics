@@ -10,6 +10,8 @@ setup(
     description="Integrated optical neural network simulation and training framework",
     long_description=long_description,
     long_description_content_type="text/markdown",
+    url="https://github.com/ieit-arch/ioptics",
+    license="Apache-2.0",
     packages=find_packages(include=["ioptics", "ioptics.*"]),
     python_requires=">=3.12",
     install_requires=[
