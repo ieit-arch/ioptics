@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -16,8 +16,8 @@ from .layers import MeshCore, ArrayCore
 # Enums / typed literals
 # ---------------------------------------------------------------------------
 
-class SimulatorProfile(str, Enum):
-    """Pre-defined simulator operating profiles."""
+class HardwareProfile(str, Enum):
+    """Pre-defined simulator operating hardware specifications/profiles."""
     IDEAL = "ideal"
     LAB = "lab"
     HARDWARE_LIKE = "hardware_like"
@@ -35,14 +35,14 @@ class LossModel(str, Enum):
     COMPONENT = "component"
 
 
-class SimulationMode(str, Enum):
-    """Operating mode for a simulation call."""
-    IDEAL = "ideal"
+class ExecutionMode(str, Enum):
+    """Operating execution mode for a simulation run."""
+    DETERMINISTIC = "deterministic"
     STOCHASTIC = "stochastic"
     MC = "mc"
 
 
-class ModelOutputDomain(str, Enum):
+class OutputDomain(str, Enum):
     """Interpretation of the optical model's output tensor."""
     AUTO = "auto"
     FIELD = "field"
@@ -63,14 +63,14 @@ class SimulatorConfig:
     boltzmann: float = 1.381e-23        # J/K
 
     # Optical loss parameters (layer-count model)
-    mzi_insertion_loss: float = 1.2     # dB per MZI layer
+    layer_loss_db: float = 1.2          # dB per MZI mesh layer/column
     coupling_loss: float = 0.5          # dB
 
     # Loss model strategy
     loss_model: str = LossModel.LAYER.value  # "layer" | "component"
 
     # Component-level loss coefficients (dB per component instance)
-    mzi_loss: float = 0.6               # dB per MZI
+    component_loss_db: float = 0.6      # dB per MZI instance
     mzm_loss: float = 0.4               # dB per MZM
     phase_shifter_loss: float = 0.15    # dB per PhaseShifter
 
@@ -89,7 +89,7 @@ class SimulatorConfig:
 
     # ADC parameters
     adc_bits: int = 12
-    adc_v_range: float = 60.0           # Volts
+    adc_v_range: float = 2.0            # Volts
 
     # Component noise toggles per profile
     laser_noise: bool = False
@@ -108,29 +108,39 @@ class SimulatorConfig:
     adc_transition_noise_lsb: float = 0.0           # LSB units; DNL-like transition noise
     adc_inl_coefficient: float = 0.0                # cubic INL-like distortion coefficient
 
-    # Model output domain interpretation
-    model_output_domain: str = ModelOutputDomain.AUTO.value  # "auto" | "field" | "power"
+    # Domain interpretation
+    input_domain: str = InputDomain.FIELD.value
+    output_domain: str = OutputDomain.AUTO.value
+
+    # Auto-gain & digital normalization options
+    auto_gain: bool = False
+    normalize: bool = False
+    cascaded_loss: bool = True
+    thermal_crosstalk_coeff: float = 0.0
 
     @staticmethod
-    def from_profile(profile: SimulatorProfile) -> SimulatorConfig:
+    def from_profile(profile: HardwareProfile | str) -> SimulatorConfig:
         """Return a pre-configured ``SimulatorConfig`` for the given profile."""
-        if profile == SimulatorProfile.IDEAL:
+        prof = HardwareProfile(profile)
+        if prof == HardwareProfile.IDEAL:
             return SimulatorConfig(
-                mzi_insertion_loss=0.0,
+                layer_loss_db=0.0,
                 coupling_loss=0.0,
                 laser_noise=False,
                 detector_noise=False,
+                thermal_crosstalk_coeff=0.0,
             )
-        if profile == SimulatorProfile.LAB:
+        if prof == HardwareProfile.LAB:
             return SimulatorConfig(
-                mzi_insertion_loss=1.0,
+                layer_loss_db=1.0,
                 coupling_loss=0.3,
                 laser_noise=True,
                 detector_noise=True,
+                thermal_crosstalk_coeff=0.01,
             )
-        if profile == SimulatorProfile.HARDWARE_LIKE:
+        if prof == HardwareProfile.HARDWARE_LIKE:
             return SimulatorConfig(
-                mzi_insertion_loss=1.5,
+                layer_loss_db=1.5,
                 coupling_loss=0.8,
                 laser_rin=-150.0,
                 laser_linewidth=5e5,
@@ -138,6 +148,7 @@ class SimulatorConfig:
                 detector_dark_current=5e-9,
                 laser_noise=True,
                 detector_noise=True,
+                thermal_crosstalk_coeff=0.03,
             )
         raise ValueError(f"Unknown profile: {profile}")
 
@@ -197,100 +208,73 @@ class SimulationTrace:
     photocurrent: torch.Tensor
     voltage: torch.Tensor
     final_output: torch.Tensor
+    layer_outputs: Tuple[torch.Tensor, ...] = ()
 
 
 # ---------------------------------------------------------------------------
-# TIA / ADC non-ideality helpers (P2)
+# Simulator class
 # ---------------------------------------------------------------------------
 
-def _apply_tia_non_idealities(
-    voltage: torch.Tensor,
-    *,
-    gain_error: float,
-    offset: float,
-    noise_std: float,
-    saturation_min: float,
-    saturation_max: float,
-    generator: Optional[torch.Generator],
-) -> torch.Tensor:
-    """Apply TIA non-idealities to a voltage tensor."""
-    v = voltage * gain_error + offset
-    if noise_std > 0.0:
-        v = v + torch.randn(
-            v.shape, dtype=v.dtype, device=v.device, generator=generator
-        ) * noise_std
-    if saturation_min != 0.0 or saturation_max != float("inf"):
-        v = torch.clamp(v, min=saturation_min, max=saturation_max)
-    return v
-
-
-def _apply_adc_non_idealities(
-    voltage: torch.Tensor,
-    *,
-    bits: int,
-    v_range: float,
-    gain_error: float,
-    offset: float,
-    transition_noise_lsb: float,
-    inl_coefficient: float,
-    generator: Optional[torch.Generator],
-) -> torch.Tensor:
-    """Apply ADC non-idealities and quantize a voltage tensor."""
-    lsb = v_range / (2 ** bits)
-
-    # Gain / offset on analog input
-    v = voltage * gain_error + offset
-
-    # INL (cubic distortion on normalized input)
-    if inl_coefficient != 0.0:
-        v_norm = v / v_range
-        v = v + inl_coefficient * v_norm ** 3 * v_range
-
-    # Transition noise (DNL-like) -- added before quantization
-    if transition_noise_lsb > 0.0:
-        v = v + torch.randn(
-            v.shape, dtype=v.dtype, device=v.device, generator=generator
-        ) * (transition_noise_lsb * lsb)
-
-    # Single quantization step
-    clipped = torch.clamp(v, 0.0, v_range)
-    code = torch.clamp(torch.round(clipped / lsb), 0, 2 ** bits - 1)
-    return torch.clamp(code * lsb, 0.0, v_range)
-
-
-# ---------------------------------------------------------------------------
-# Simulator class (backward-compatible name ``simulator`` kept as alias)
-# ---------------------------------------------------------------------------
-
-class simulator:
-    """Optical-neural-network simulator with configurable profiles and tracing.
-
-    Backward compatibility: calling ``simulator()`` without arguments produces
-    the same behaviour as before (defaults equivalent to the ``ideal`` profile
-    but with the original hard-coded constants).
-    """
+class Simulator:
+    """Optical-neural-network simulator with configurable profiles and tracing."""
 
     def __init__(
         self,
         config: Optional[SimulatorConfig] = None,
         *,
-        profile: str = SimulatorProfile.IDEAL.value,
+        profile: str = HardwareProfile.IDEAL.value,
+        auto_gain: Optional[bool] = None,
+        normalize: Optional[bool] = None,
+        cascaded_loss: Optional[bool] = None,
+        thermal_crosstalk_coeff: Optional[float] = None,
+        **kwargs,
     ) -> None:
         # Resolve profile
-        self._profile = SimulatorProfile(profile)
+        self._profile = HardwareProfile(profile)
 
         if config is not None:
             self._config = config
         else:
             self._config = SimulatorConfig.from_profile(self._profile)
 
-        # Convenience aliases (maintain backward-compatible attribute access)
+        overrides = {}
+        for k, v in kwargs.items():
+            if hasattr(self._config, k) and v is not None:
+                overrides[k] = v
+        if auto_gain is not None:
+            overrides["auto_gain"] = auto_gain
+        if normalize is not None:
+            overrides["normalize"] = normalize
+        if cascaded_loss is not None:
+            overrides["cascaded_loss"] = cascaded_loss
+        if thermal_crosstalk_coeff is not None:
+            if thermal_crosstalk_coeff < 0.0 or thermal_crosstalk_coeff >= 1.0:
+                raise ValueError(
+                    f"thermal_crosstalk_coeff must be in [0.0, 1.0), got {thermal_crosstalk_coeff}"
+                )
+            overrides["thermal_crosstalk_coeff"] = float(thermal_crosstalk_coeff)
+        if overrides:
+            self._config = replace(self._config, **overrides)
+
+        if self._config.thermal_crosstalk_coeff < 0.0 or self._config.thermal_crosstalk_coeff >= 1.0:
+            raise ValueError(
+                f"thermal_crosstalk_coeff must be in [0.0, 1.0), got {self._config.thermal_crosstalk_coeff}"
+            )
+
+        # Convenience aliases
         self.temperature: float = self._config.temperature
         self.electron_charge: float = self._config.electron_charge
         self.boltzmann: float = self._config.boltzmann
-        self.mzi_insertion_loss: float = self._config.mzi_insertion_loss
+        self.layer_loss_db: float = self._config.layer_loss_db
         self.coupling_loss: float = self._config.coupling_loss
         self.loss_model: str = self._config.loss_model
+        self.cascaded_loss: bool = self._config.cascaded_loss
+        self.thermal_crosstalk_coeff: float = self._config.thermal_crosstalk_coeff
+
+    @property
+    def config(self) -> SimulatorConfig:
+        """Return the active configuration for this simulator instance."""
+        return self._config
 
     # ------------------------------------------------------------------
     # Loss computation helpers
@@ -302,13 +286,13 @@ class simulator:
             return self._compute_component_loss(optical_model)
         # Default: layer-count model
         total_layers = _count_optical_layers(optical_model)
-        return total_layers * self._config.mzi_insertion_loss + self._config.coupling_loss
+        return total_layers * self._config.layer_loss_db + self._config.coupling_loss
 
     def _compute_component_loss(self, optical_model: torch.nn.Module) -> float:
         """Compute loss from individual component counts plus coupling loss."""
         counts = _count_optical_components(optical_model)
         loss = (
-            counts["mzi"] * self._config.mzi_loss
+            counts["mzi"] * self._config.component_loss_db
             + counts["mzm"] * self._config.mzm_loss
             + counts["phase_shifter"] * self._config.phase_shifter_loss
             + self._config.coupling_loss
@@ -324,13 +308,17 @@ class simulator:
         input_feature: torch.Tensor,
         optical_model: torch.nn.Module,
         *,
-        mode: str = SimulationMode.STOCHASTIC.value,
+        mode: str = ExecutionMode.STOCHASTIC.value,
         seed: Optional[int] = None,
         generator: Optional[torch.Generator] = None,
         return_trace: bool = False,
         input_domain: str = InputDomain.FIELD.value,
         mc_samples: int = 100,
-        model_output_domain: Optional[str] = None,
+        output_domain: Optional[str] = None,
+        auto_gain: Optional[bool] = None,
+        normalize: Optional[bool] = None,
+        cascaded_loss: Optional[bool] = None,
+        thermal_crosstalk_coeff: Optional[float] = None,
     ) -> torch.Tensor | Tuple[torch.Tensor, SimulationTrace] | Dict[str, Any]:
         """Run a forward simulation.
 
@@ -341,25 +329,25 @@ class simulator:
         optical_model :
             A ``torch.nn.Module`` containing MeshCore / ArrayCore layers.
         mode :
-            Simulation mode. One of ``"ideal"``, ``"stochastic"`` (default),
-            or ``"mc"``.  In ``"mc"`` mode the result is a Monte Carlo
+            Execution mode. One of ``"deterministic"``, ``"stochastic"`` (default),
+            or ``"mc"``. In ``"mc"`` mode the result is a Monte Carlo
             aggregate dictionary (same structure as :meth:`run_mc`) with
             *mc_samples* iterations.
         seed :
-            Optional integer seed for reproducibility.  Mutually exclusive with
+            Optional integer seed for reproducibility. Mutually exclusive with
             *generator*.
         generator :
-            Optional ``torch.Generator``.  Mutually exclusive with *seed*.
+            Optional ``torch.Generator``. Mutually exclusive with *seed*.
         return_trace :
             If ``True``, also return a ``SimulationTrace`` with intermediate
-            pipeline values.  Not supported in ``"mc"`` mode.
+            pipeline values. Not supported in ``"mc"`` mode.
         input_domain :
             ``"field"`` (default) -- *input_feature* is optical field amplitude.
             ``"power"`` -- *input_feature* is optical power; converted to field.
         mc_samples :
-            Number of Monte Carlo samples when ``mode="mc"``.  Ignored for
+            Number of Monte Carlo samples when ``mode="mc"``. Ignored for
             other modes.
-        model_output_domain :
+        output_domain :
             Interpretation of the model's output. ``"auto"`` (default) infers domain
             from tensor properties or model attribute. ``"field"`` treats output as
             field amplitude (loss factor $10^{-dB/20}$, detector sees $|E|^2$).
@@ -374,15 +362,15 @@ class simulator:
         """
         # Validate mode
         try:
-            sim_mode = SimulationMode(mode)
+            exec_mode = ExecutionMode(mode)
         except ValueError:
-            valid = [m.value for m in SimulationMode]
+            valid = [m.value for m in ExecutionMode]
             raise ValueError(
-                f"Invalid simulation mode: {mode!r}. Valid modes are: {valid}"
+                f"Invalid execution mode: {mode!r}. Valid modes are: {valid}"
             ) from None
 
         # Delegate for MC mode
-        if sim_mode == SimulationMode.MC:
+        if exec_mode == ExecutionMode.MC:
             return self.run_mc(
                 input_feature,
                 optical_model,
@@ -391,11 +379,12 @@ class simulator:
                 input_domain=input_domain,
             )
 
-        # For ideal mode, effectively disable noise by using a noise-free config
+        # For deterministic mode, effectively disable noise by using a noise-free config
         effective_config = self._config
-        if sim_mode == SimulationMode.IDEAL:
+        is_deterministic = exec_mode == ExecutionMode.DETERMINISTIC
+        if is_deterministic:
             effective_config = SimulatorConfig(
-                mzi_insertion_loss=0.0,
+                layer_loss_db=0.0,
                 coupling_loss=0.0,
                 laser_rin=-155.0,
                 laser_linewidth=0.0,
@@ -403,10 +392,10 @@ class simulator:
                 detector_noise=False,
                 loss_model=LossModel.LAYER.value,
                 # Carry over remaining defaults
-                mzi_loss=self._config.mzi_loss,
+                component_loss_db=self._config.component_loss_db,
                 mzm_loss=self._config.mzm_loss,
                 phase_shifter_loss=self._config.phase_shifter_loss,
-                # Explicitly disable TIA/ADC non-idealities
+                # Explicitly disable TIA/ADC/thermal non-idealities
                 tia_gain_error=1.0,
                 tia_offset=0.0,
                 tia_noise_std=0.0,
@@ -416,6 +405,7 @@ class simulator:
                 adc_offset=0.0,
                 adc_transition_noise_lsb=0.0,
                 adc_inl_coefficient=0.0,
+                thermal_crosstalk_coeff=0.0,
             )
 
         return self._run_internal(
@@ -426,8 +416,25 @@ class simulator:
             generator=generator,
             return_trace=return_trace,
             input_domain=input_domain,
-            model_output_domain=model_output_domain,
+            output_domain=output_domain,
+            auto_gain=auto_gain,
+            normalize=normalize,
+            cascaded_loss=cascaded_loss,
+            thermal_crosstalk_coeff=0.0 if is_deterministic else thermal_crosstalk_coeff,
         )
+
+    def _compute_module_loss_db(
+        self, module: torch.nn.Module, cfg: SimulatorConfig
+    ) -> float:
+        """Compute insertion loss in dB for a single optical core module (excluding coupling loss)."""
+        if cfg.loss_model == LossModel.COMPONENT.value:
+            counts = _count_optical_components(module)
+            return (
+                counts["mzi"] * cfg.component_loss_db
+                + counts["mzm"] * cfg.mzm_loss
+                + counts["phase_shifter"] * cfg.phase_shifter_loss
+            )
+        return cfg.layer_loss_db
 
     def _run_internal(
         self,
@@ -439,7 +446,11 @@ class simulator:
         generator: Optional[torch.Generator] = None,
         return_trace: bool = False,
         input_domain: str = InputDomain.FIELD.value,
-        model_output_domain: Optional[str] = None,
+        output_domain: Optional[str] = None,
+        auto_gain: Optional[bool] = None,
+        normalize: Optional[bool] = None,
+        cascaded_loss: Optional[bool] = None,
+        thermal_crosstalk_coeff: Optional[float] = None,
     ) -> torch.Tensor | Tuple[torch.Tensor, SimulationTrace]:
         """Internal single-run simulation with an optional config override."""
         # Validate mutual exclusivity
@@ -447,6 +458,15 @@ class simulator:
             raise ValueError("Provide either 'seed' or 'generator', not both.")
 
         cfg = config_override if config_override is not None else self._config
+        eff_crosstalk = (
+            thermal_crosstalk_coeff
+            if thermal_crosstalk_coeff is not None
+            else cfg.thermal_crosstalk_coeff
+        )
+        if eff_crosstalk < 0.0 or eff_crosstalk >= 1.0:
+            raise ValueError(
+                f"thermal_crosstalk_coeff must be in [0.0, 1.0), got {eff_crosstalk}"
+            )
 
         # Resolve effective generator
         effective_gen: Optional[torch.Generator] = None
@@ -462,64 +482,140 @@ class simulator:
         elif domain == InputDomain.POWER:
             # Power -> field: E = sqrt(P)  (phase assumed zero)
             pwr = input_feature.real if torch.is_complex(input_feature) else input_feature
+            if not torch.compiler.is_compiling():
+                min_pwr = torch.amin(pwr).item()
+                if min_pwr < -1e-6:
+                    raise ValueError(
+                        f"Input optical power must be non-negative, but got minimum value {min_pwr:.3e}."
+                    )
+            pwr = torch.clamp(pwr, min=0.0)
             E_field = torch.sqrt(pwr.to(torch.float32))
         else:
             raise ValueError(f"Invalid input_domain: {input_domain!r}")
 
         # --- Laser ---
         laser = Laser(
-            RIN=cfg.laser_rin if cfg.laser_noise else -155.0,
+            RIN=cfg.laser_rin if cfg.laser_noise else -float("inf"),
             linewidth=cfg.laser_linewidth if cfg.laser_noise else 0.0,
         )
         input_optical_field = laser.simulate(E_field, generator=effective_gen)
 
-        # --- Optical model ---
-        model_output_before_loss = optical_model(input_optical_field)
+        # --- Optical model & Distributed Cascaded Loss ---
+        eff_cascaded_loss = cascaded_loss if cascaded_loss is not None else cfg.cascaded_loss
+        core_layers = [
+            m for m in optical_model.modules() if isinstance(m, (MeshCore, ArrayCore))
+        ]
+        has_nonlinear = any(
+            m.__class__.__name__
+            in (
+                "SPMActivation",
+                "ElectroOpticActivation",
+                "SigmoidLikeActivation",
+                "TanhLikeActivation",
+                "SquareActivation",
+                "AbsSquared",
+            )
+            for m in optical_model.modules()
+        )
+        domain_str = output_domain or cfg.output_domain
+        eff_out_domain = OutputDomain(domain_str)
+        model_hint = getattr(optical_model, "output_domain", None)
+
+        use_per_layer_cascade = bool(
+            eff_cascaded_loss
+            and len(core_layers) > 0
+            and (
+                len(core_layers) > 1
+                or has_nonlinear
+                or (
+                    eff_out_domain != OutputDomain.POWER
+                    and model_hint != OutputDomain.POWER.value
+                )
+            )
+        )
+
+        injected_loss_db = 0.0
+        layer_outputs_list: List[torch.Tensor] = []
+        try:
+            for core_mod in core_layers:
+                if use_per_layer_cascade:
+                    layer_db = self._compute_module_loss_db(core_mod, cfg)
+                    core_mod._sim_loss_db_override = layer_db
+                    injected_loss_db += layer_db
+                else:
+                    core_mod._sim_loss_db_override = 0.0
+                if thermal_crosstalk_coeff is not None or eff_crosstalk > 0.0:
+                    if hasattr(core_mod, "_set_sim_crosstalk_override"):
+                        core_mod._set_sim_crosstalk_override(eff_crosstalk)
+                if return_trace:
+                    core_mod._sim_trace_collector = layer_outputs_list
+
+            model_output_before_loss = optical_model(input_optical_field)
+        finally:
+            for core_mod in core_layers:
+                core_mod._sim_loss_db_override = None
+                if hasattr(core_mod, "_set_sim_crosstalk_override"):
+                    core_mod._set_sim_crosstalk_override(None)
+                core_mod._sim_trace_collector = None
 
         # --- Resolve effective output domain ---
-        # 1. Use explicit override from run()
-        # 2. Use config field
-        # 3. Infer in AUTO mode
-        domain_str = model_output_domain or cfg.model_output_domain
-        eff_out_domain = ModelOutputDomain(domain_str)
-
-        if eff_out_domain == ModelOutputDomain.AUTO:
+        if eff_out_domain == OutputDomain.AUTO:
             # a) Check model hint attribute
-            model_hint = getattr(optical_model, "output_domain", None)
-            if model_hint in (ModelOutputDomain.FIELD.value, ModelOutputDomain.POWER.value):
-                eff_out_domain = ModelOutputDomain(model_hint)
-            # b) Infer from tensor properties
+            if model_hint in (OutputDomain.FIELD.value, OutputDomain.POWER.value):
+                eff_out_domain = OutputDomain(model_hint)
+            # b) Complex tensors represent optical fields, never optical power
             elif torch.is_complex(model_output_before_loss):
-                eff_out_domain = ModelOutputDomain.FIELD
+                eff_out_domain = OutputDomain.FIELD
+            # c) Check if last module in sequential/composite model is a detector/power conversion
+            elif (
+                isinstance(optical_model, torch.nn.Sequential)
+                and len(optical_model) > 0
+                and optical_model[-1].__class__.__name__ in ("Abs", "AbsSquared", "SquareActivation")
+            ):
+                eff_out_domain = OutputDomain.POWER
+            # d) Infer from tensor properties
             elif torch.all(model_output_before_loss >= 0) and torch.all(torch.isfinite(model_output_before_loss)):
-                eff_out_domain = ModelOutputDomain.POWER
+                eff_out_domain = OutputDomain.POWER
             else:
-                eff_out_domain = ModelOutputDomain.FIELD
+                eff_out_domain = OutputDomain.FIELD
 
-        # --- Insertion / coupling loss ---
+        # --- Remaining insertion / coupling loss ---
         if cfg.loss_model == LossModel.COMPONENT.value:
-            loss_db = self._compute_component_loss_for_config(optical_model, cfg)
+            total_loss_db = self._compute_component_loss_for_config(optical_model, cfg)
         else:
-            total_layers = _count_optical_layers(optical_model)
-            loss_db = total_layers * cfg.mzi_insertion_loss + cfg.coupling_loss
+            total_layers = len(core_layers)
+            total_loss_db = total_layers * cfg.layer_loss_db + cfg.coupling_loss
 
-        if eff_out_domain == ModelOutputDomain.FIELD:
+        remaining_loss_db = max(0.0, total_loss_db - injected_loss_db)
+
+        if eff_out_domain == OutputDomain.FIELD:
             # Field amplitude attenuation: 10^(-dB/20)
-            loss_factor = 10 ** (-loss_db / 20)
+            loss_factor = 10 ** (-remaining_loss_db / 20)
             model_output_after_loss = model_output_before_loss * loss_factor
             detected_optical_power = torch.abs(model_output_after_loss) ** 2
         else:
             # Power attenuation: 10^(-dB/10)
-            loss_factor = 10 ** (-loss_db / 10)
+            loss_factor = 10 ** (-remaining_loss_db / 10)
             model_output_after_loss = model_output_before_loss * loss_factor
-            detected_optical_power = model_output_after_loss
+            if torch.is_complex(model_output_after_loss):
+                # Safeguard: if user forced POWER mode on complex output, convert to intensity
+                detected_optical_power = torch.abs(model_output_after_loss) ** 2
+            else:
+                if not torch.compiler.is_compiling():
+                    min_pwr = torch.amin(model_output_after_loss).item()
+                    if min_pwr < -1e-6:
+                        raise ValueError(
+                            f"Model output optical power must be non-negative, but got minimum value {min_pwr:.3e}. "
+                            "Check model architecture or output domain configuration."
+                        )
+                detected_optical_power = torch.clamp(model_output_after_loss, min=0.0)
 
         # --- Detector ---
         detector = Detector(
             bandwidth=cfg.detector_bandwidth,
             dark_current=cfg.detector_dark_current if cfg.detector_noise else 0.0,
             responsivity=cfg.detector_responsivity,
-            impendance=cfg.detector_impedance,
+            impedance=cfg.detector_impedance,
         )
         photocurrent = detector.simulate(
             detected_optical_power,
@@ -530,31 +626,40 @@ class simulator:
         )
 
         # --- TIA ---
-        tia = TIA(transimpedance=cfg.tia_transimpedance)
-        voltage = tia.simulate(photocurrent)
-
-        # Apply TIA non-idealities (P2)
-        voltage = _apply_tia_non_idealities(
-            voltage,
+        eff_auto_gain = auto_gain if auto_gain is not None else cfg.auto_gain
+        tia = TIA(
+            transimpedance=cfg.tia_transimpedance,
             gain_error=cfg.tia_gain_error,
             offset=cfg.tia_offset,
             noise_std=cfg.tia_noise_std,
             saturation_min=cfg.tia_saturation_min,
             saturation_max=cfg.tia_saturation_max,
-            generator=effective_gen,
+            auto_gain=eff_auto_gain,
+            adc_v_range=cfg.adc_v_range,
         )
+        voltage = tia.simulate(photocurrent, generator=effective_gen)
 
         # --- ADC (non-idealities + quantization) ---
-        output = _apply_adc_non_idealities(
-            voltage,
+        adc = ADC(
             bits=cfg.adc_bits,
             v_range=cfg.adc_v_range,
             gain_error=cfg.adc_gain_error,
             offset=cfg.adc_offset,
             transition_noise_lsb=cfg.adc_transition_noise_lsb,
             inl_coefficient=cfg.adc_inl_coefficient,
-            generator=effective_gen,
         )
+        output = adc.simulate(voltage, generator=effective_gen)
+
+        # --- Digital Normalization ---
+        eff_normalize = normalize if normalize is not None else cfg.normalize
+        if eff_normalize:
+            if eff_auto_gain:
+                norm_scale = 0.85 * cfg.adc_v_range
+            else:
+                norm_scale = cfg.detector_responsivity * cfg.tia_transimpedance
+                if norm_scale <= 0.0:
+                    norm_scale = cfg.adc_v_range
+            output = torch.clamp(output / norm_scale, 0.0, 1.0)
 
         if return_trace:
             trace = SimulationTrace(
@@ -564,6 +669,7 @@ class simulator:
                 photocurrent=photocurrent,
                 voltage=voltage,
                 final_output=output,
+                layer_outputs=tuple(layer_outputs_list),
             )
             return output, trace  # type: ignore[return-value]
 
@@ -575,7 +681,7 @@ class simulator:
         """Compute component-level loss using *cfg* coefficients."""
         counts = _count_optical_components(optical_model)
         return (
-            counts["mzi"] * cfg.mzi_loss
+            counts["mzi"] * cfg.component_loss_db
             + counts["mzm"] * cfg.mzm_loss
             + counts["phase_shifter"] * cfg.phase_shifter_loss
             + cfg.coupling_loss
@@ -593,6 +699,7 @@ class simulator:
         n_samples: int = 100,
         seed: Optional[int] = None,
         input_domain: str = InputDomain.FIELD.value,
+        batch_parallel: bool = True,
     ) -> Dict[str, Any]:
         """Run *n_samples* Monte Carlo iterations and return aggregate statistics.
 
@@ -605,10 +712,13 @@ class simulator:
         n_samples :
             Number of Monte Carlo iterations.
         seed :
-            Optional seed for reproducibility.  Each sample advances the
+            Optional seed for reproducibility. Each sample advances the
             generator state so results are deterministic for a given seed.
         input_domain :
             Same as :meth:`run`.
+        batch_parallel :
+            If True, attempt to evaluate all *n_samples* simultaneously using
+            PyTorch tensor broadcasting/batch dimension for acceleration.
 
         Returns
         -------
@@ -619,20 +729,35 @@ class simulator:
         if seed is not None:
             rng.manual_seed(seed)
 
-        samples: List[torch.Tensor] = []
-        for _ in range(n_samples):
-            # Fork a child generator so each run sees independent noise
-            child = torch.Generator()
-            child.manual_seed(int(torch.randint(0, 2**31, (1,), generator=rng).item()))
-            sample = self.run(
-                input_feature,
-                optical_model,
-                generator=child,
-                input_domain=input_domain,
-            )
-            samples.append(sample)
+        stacked: Optional[torch.Tensor] = None
+        if batch_parallel:
+            try:
+                batched_input = input_feature.unsqueeze(0).expand(n_samples, *input_feature.shape)
+                stacked = self.run(
+                    batched_input,
+                    optical_model,
+                    generator=rng,
+                    input_domain=input_domain,
+                )
+            except Exception:
+                # Fallback to serial execution if model doesn't support leading batch dimension
+                stacked = None
 
-        stacked = torch.stack(samples)
+        if not batch_parallel or stacked is None:
+            samples: List[torch.Tensor] = []
+            for _ in range(n_samples):
+                # Fork a child generator so each run sees independent noise
+                child = torch.Generator()
+                child.manual_seed(int(torch.randint(0, 2**31, (1,), generator=rng).item()))
+                sample = self.run(
+                    input_feature,
+                    optical_model,
+                    generator=child,
+                    input_domain=input_domain,
+                )
+                samples.append(sample)
+            stacked = torch.stack(samples)
+
         flat = stacked.view(stacked.shape[0], -1)
 
         return {
@@ -653,7 +778,7 @@ class simulator:
         optical_model: torch.nn.Module,
         *,
         sweep_params: Mapping[str, Sequence[Any]],
-        mode: str = SimulationMode.STOCHASTIC.value,
+        mode: str = ExecutionMode.STOCHASTIC.value,
         mc_samples: int = 100,
         seed: Optional[int] = None,
         input_domain: str = InputDomain.FIELD.value,
@@ -667,11 +792,11 @@ class simulator:
         optical_model :
             Optical model passed to every simulation call.
         sweep_params :
-            Mapping from parameter name to a sequence of values.  The Cartesian
-            product of all value sequences is enumerated.  Supported parameter
+            Mapping from parameter name to a sequence of values. The Cartesian
+            product of all value sequences is enumerated. Supported parameter
             names include ``"mode"``, ``"mc_samples"``, ``"seed"``,
             ``"input_domain"``, as well as any ``SimulatorConfig`` field
-            (e.g. ``"mzi_insertion_loss"``, ``"laser_rin"``).
+            (e.g. ``"layer_loss_db"``, ``"laser_rin"``).
         mode :
             Default simulation mode for each sweep point.  Can be overridden
             per point via ``sweep_params["mode"]``.
@@ -731,7 +856,7 @@ class simulator:
                     f.name: getattr(base, f.name) for f in SimulatorConfig.__dataclass_fields__.values()
                 }
                 merged_fields.update(config_overrides)
-                sweep_sim = simulator(config=SimulatorConfig(**merged_fields))
+                sweep_sim = Simulator(config=SimulatorConfig(**merged_fields))
             else:
                 sweep_sim = self
 
@@ -755,7 +880,3 @@ class simulator:
             })
 
         return results
-
-
-# Keep the original lowercase alias for backward compatibility
-simulator_legacy = simulator
